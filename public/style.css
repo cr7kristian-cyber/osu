@@ -53,7 +53,7 @@ body.profile{background-color:#0b0a0e;background-size:cover;background-position:
 .dot{width:10px;height:10px;border-radius:50%;background:#747f8d}
 .dot.online{background:#23a55a}.dot.idle{background:#f0b232}.dot.dnd{background:#f23f43}
 .links{display:flex;flex-direction:column;gap:10px}
-.lnk{display:block;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:var(--text);text-decoration:none;font-weight:600;transition:.15s}
+.lnk{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:var(--text);text-decoration:none;font-weight:600;transition:.15s}
 .lnk:hover{background:var(--accent);border-color:var(--accent);transform:translateY(-1px)}
 .player{margin-top:16px;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:8px 12px;text-align:left}
 .player button{width:36px;height:36px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;flex:none}
@@ -69,3 +69,8 @@ body.portfolio .discord,body.portfolio .links,body.portfolio .player{grid-column
 body.portfolio .links{flex-direction:row;flex-wrap:wrap}
 body.portfolio .lnk{flex:1 1 140px}
 @media(max-width:520px){body.portfolio .card{grid-template-columns:1fr;text-align:center}body.portfolio .avatar{grid-row:auto;margin:0 auto}}
+
+.ico{width:20px;height:20px;flex:none}
+.spotify{display:block;width:100%;border:0;border-radius:14px;margin-top:16px;color-scheme:dark}
+.views{margin:16px 0 0;font-size:.78rem;color:#ffffff88}
+body.portfolio .views{grid-column:1/-1}
