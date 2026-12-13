@@ -2,75 +2,155 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mi perfil | osu</title>
-<link rel="stylesheet" href="/style.css">
-</head><body class="dash">
-<div class="wrap">
-  <div id="banned" class="notice" hidden style="margin-bottom:14px">Tu perfil esta suspendido y no es visible. Contacta al administrador.</div>
-  <div class="top">
-    <h1>Mi perfil</h1>
-    <div>
-      <a class="btn ghost" id="adminLink" href="/admin" hidden>Admin</a>
-      <a class="btn ghost" id="view" target="_blank" rel="noopener" href="#">Ver mi página</a>
-      <button class="btn ghost" id="out" type="button">Salir</button>
-    </div>
-  </div>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=Sora:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400..700&family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/profile.css?v=3">
+</head><body class="studio">
 
-  <div class="grid">
-    <section class="panel">
-      <h2>Básico</h2>
-      <label for="name">Nombre</label><input id="name" maxlength="40">
-      <label for="bio">Descripción</label><textarea id="bio" rows="3" maxlength="200"></textarea>
-      <label for="avatar">Foto de perfil (URL de imagen)</label><input id="avatar" type="url" placeholder="https://...">
-      <label for="background">Fondo (URL de imagen o gif)</label><input id="background" type="url" placeholder="https://...">
-    </section>
+<header class="s-top"><div class="in">
+  <a class="logo" href="/">osu</a>
+  <div class="mylink"><span>Tu enlace: <b id="mylinkText"></b></span><button class="btn small ghost" id="copy" type="button">Copiar</button></div>
+  <span class="grow"></span>
+  <a class="btn ghost small" id="view" target="_blank" rel="noopener" href="#">Mi página</a>
+  <a class="btn ghost small" id="adminLink" href="/admin" hidden>Admin</a>
+  <button class="btn ghost small" id="out" type="button">Salir</button>
+</div></header>
 
-    <section class="panel">
-      <h2>Estilo</h2>
-      <label for="layout">Diseño</label>
-      <select id="layout"><option value="classic">Clásico</option><option value="portfolio">Portafolio</option></select>
-      <label for="accent">Color de acento</label><input id="accent" type="color" value="#ff2d8a">
-      <h2 style="margin-top:22px">Música</h2>
-      <label for="music">Enlace directo a un archivo de audio (.mp3)</label><input id="music" type="url" placeholder="https://...mp3">
-      <label for="musicTitle">Título</label><input id="musicTitle" maxlength="60">
-      <h2 style="margin-top:22px">Discord</h2>
-      <label for="discordId">Tu ID de usuario de Discord</label><input id="discordId" inputmode="numeric" placeholder="123456789012345678">
-      <p style="color:var(--muted);font-size:.8rem;margin:6px 0 0">Para mostrar tu estado, entra al servidor de Lanyard (discord.gg/lanyard) una vez.</p>
-    </section>
+<div id="banned" class="notice" hidden>Tu perfil está suspendido y no se puede ver. Contacta al administrador.</div>
 
-    <section class="panel" style="grid-column:1/-1">
-      <h2>Enlaces</h2>
-      <p style="color:var(--muted);font-size:.85rem;margin:0 0 12px">Hasta 12. Nombre y dirección completa (https://...).</p>
-      <div id="links"></div>
-      <button class="btn ghost" id="add" type="button">+ Añadir enlace</button>
-    </section>
-  </div>
-
-
-  <div class="grid" style="margin-top:16px">
-    <section class="panel">
-      <h2>Cambiar contraseña</h2>
-      <form id="pwf">
-        <label for="pcur">Contraseña actual</label><input id="pcur" type="password" autocomplete="current-password" required>
-        <label for="pnew">Nueva contraseña (8 o más)</label><input id="pnew" type="password" autocomplete="new-password" minlength="8" maxlength="100" required>
-        <button class="btn" style="margin-top:14px" type="submit">Cambiar</button>
-        <p class="err" id="pmsg"></p>
-      </form>
-    </section>
-    <section class="panel">
-      <h2>Borrar mi cuenta</h2>
-      <p style="color:var(--muted);font-size:.85rem;margin:0">Se elimina tu perfil y tus datos para siempre. No se puede deshacer.</p>
-      <form id="delf">
-        <label for="dpw">Tu contraseña</label><input id="dpw" type="password" autocomplete="current-password" required>
-        <button class="btn ghost danger" style="margin-top:14px" type="submit">Borrar mi cuenta</button>
-        <p class="err" id="dmsg"></p>
-      </form>
-    </section>
-  </div>
-
-  <div class="bar">
-    <button class="btn" id="save" type="button">Guardar cambios</button>
-    <span id="msg"></span>
-  </div>
+<div class="view-switch" id="vs">
+  <button type="button" data-v="edit" aria-pressed="true">Editar</button>
+  <button type="button" data-v="prev" aria-pressed="false">Vista previa</button>
 </div>
-<script src="/dash.js"></script>
+
+<div class="studio-wrap">
+<div class="edit-col">
+
+  <div class="progress">
+    <div class="row1"><h1>Tu perfil</h1><span class="pct" id="pct">0%</span></div>
+    <div class="meter"><i id="bar"></i></div>
+    <div class="todo" id="todo"></div>
+  </div>
+
+  <details class="sec" id="sec-identity" open>
+    <summary><div><h2>Quién eres</h2><small>El nombre, la descripción y la foto que verá la gente.</small></div></summary>
+    <div class="body">
+      <label for="name">Nombre</label>
+      <input id="name" data-k="name" maxlength="40" placeholder="Cómo quieres que te llamen">
+      <label for="bio">Descripción</label>
+      <textarea id="bio" data-k="bio" rows="3" maxlength="200" placeholder="Una frase sobre ti"></textarea>
+      <span class="hint">Hasta 200 caracteres.</span>
+      <label for="avatar">Foto de perfil</label>
+      <input id="avatar" data-k="avatar" type="url" inputmode="url" placeholder="https://...">
+      <span class="hint">Pega el enlace directo de una imagen (termina en .jpg, .png, .gif o .webp). Puedes subirla a imgur.com o postimages.org y copiar el “enlace directo”. Los enlaces de Discord caducan, mejor no los uses.</span>
+      <label>Forma de la foto</label>
+      <div class="seg" data-seg="avatarShape"></div>
+    </div>
+  </details>
+
+  <details class="sec" id="sec-links" open>
+    <summary><div><h2>Tus enlaces</h2><small>Se muestran en este orden. Máximo 12.</small></div></summary>
+    <div class="body">
+      <div id="links"></div>
+      <button class="btn ghost small" id="add" type="button">Añadir enlace</button>
+      <span class="hint">Escribe el nombre que verá la gente y la dirección completa, con https://. Si es Instagram, TikTok, YouTube, Discord, GitHub y otras, el logo aparece solo.</span>
+    </div>
+  </details>
+
+  <details class="sec" id="sec-look">
+    <summary><div><h2>Apariencia</h2><small>Empieza con un estilo y ajusta lo que quieras.</small></div></summary>
+    <div class="body">
+      <label>Estilos listos</label>
+      <div class="looks-grid" id="looks"></div>
+      <span class="hint">Cambian colores, letra y efectos de una vez. Tu texto, foto y enlaces no se tocan.</span>
+
+      <label for="background">Imagen de fondo</label>
+      <input id="background" data-k="background" type="url" inputmode="url" placeholder="https://...">
+      <span class="hint">Mismo tipo de enlace que la foto. Si lo dejas vacío, se usa el color del estilo elegido.</span>
+      <label for="dim">Oscurecer el fondo</label>
+      <div class="range"><input id="dim" data-k="dim" type="range" min="0" max="80" step="5"><output id="dimV"></output></div>
+      <span class="hint">Súbelo si el texto cuesta leerse sobre tu imagen.</span>
+
+      <label for="accent">Color principal</label>
+      <div class="colors">
+        <input id="accent" data-k="accent" type="color" aria-label="Elegir color principal">
+        <div class="chips" id="chips"></div>
+      </div>
+      <span class="hint">Se usa en el borde de tu foto, en los botones y en el brillo.</span>
+
+      <label>Diseño de la página</label>
+      <div class="seg" data-seg="layout"></div>
+      <span class="hint">Clásico: tarjeta centrada. Portafolio: foto junto al nombre y enlaces en dos columnas. Minimalista: sin tarjeta, solo el fondo.</span>
+
+      <label>Tipo de letra</label>
+      <div class="seg" data-seg="font"></div>
+
+      <label>Tarjeta</label>
+      <div class="seg" data-seg="cardStyle"></div>
+      <label for="blur">Desenfoque del cristal</label>
+      <div class="range"><input id="blur" data-k="blur" type="range" min="0" max="30" step="2"><output id="blurV"></output></div>
+      <span class="hint">Solo se nota con la tarjeta de cristal.</span>
+
+      <label>Botones de enlace</label>
+      <div class="seg" data-seg="linkStyle"></div>
+
+      <label>Efecto</label>
+      <div class="seg" data-seg="effect"></div>
+      <span class="hint">Brillo: un resplandor de tu color principal. Partículas: puntos suaves que suben por el fondo.</span>
+    </div>
+  </details>
+
+  <details class="sec" id="sec-music">
+    <summary><div><h2>Música y Discord</h2><small>Una canción y tu estado en vivo.</small></div></summary>
+    <div class="body">
+      <label for="music">Canción</label>
+      <input id="music" data-k="music" type="url" inputmode="url" placeholder="https://open.spotify.com/track/...">
+      <span class="hint">En Spotify: abre la canción, toca Compartir y Copiar enlace. Se muestra con el reproductor de Spotify. También sirve un enlace directo a un archivo .mp3.</span>
+      <label for="musicTitle">Título del reproductor</label>
+      <input id="musicTitle" data-k="musicTitle" maxlength="60" placeholder="Solo para audios .mp3">
+
+      <label for="discordId">Tu ID de Discord</label>
+      <input id="discordId" data-k="discordId" inputmode="numeric" placeholder="123456789012345678">
+      <span class="hint">Para sacarlo: en Discord, Ajustes, Avanzado, activa el Modo desarrollador. Luego toca tu perfil y elige Copiar ID de usuario.<br>Para que se vea tu estado, entra una sola vez a <b>discord.gg/lanyard</b> con tu cuenta.</span>
+    </div>
+  </details>
+
+  <details class="sec" id="sec-account">
+    <summary><div><h2>Cuenta</h2><small>Contraseña y borrado de tu perfil.</small></div></summary>
+    <div class="body"><div class="acct">
+      <form id="pwf">
+        <h3>Cambiar contraseña</h3>
+        <label for="pcur">Contraseña actual</label><input id="pcur" type="password" autocomplete="current-password" required>
+        <label for="pnew">Contraseña nueva</label><input id="pnew" type="password" autocomplete="new-password" minlength="8" maxlength="100" required>
+        <span class="hint">Mínimo 8 caracteres.</span>
+        <button class="btn small" style="margin-top:14px" type="submit">Cambiar contraseña</button>
+        <p class="err" id="pmsg" role="alert"></p>
+      </form>
+      <form id="delf">
+        <h3>Borrar mi cuenta</h3>
+        <span class="hint">Se elimina tu perfil y tus datos para siempre. No se puede deshacer.</span>
+        <label for="dpw">Tu contraseña</label><input id="dpw" type="password" autocomplete="current-password" required>
+        <button class="btn small danger" style="margin-top:14px" type="submit">Borrar mi cuenta</button>
+        <p class="err" id="dmsg" role="alert"></p>
+      </form>
+    </div></div>
+  </details>
+
+</div>
+
+<aside class="preview-col" aria-label="Vista previa">
+  <div class="phone"><div id="pv" style="height:100%"></div></div>
+  <p class="preview-note">Así se ve tu página. Se actualiza mientras editas.</p>
+</aside>
+</div>
+
+<div class="dock"><div class="in">
+  <div class="state" id="state"><i></i><span id="stateTxt">Todo guardado</span></div>
+  <button class="btn" id="save" type="button">Guardar cambios</button>
+</div></div>
+
+<script src="/presets.js?v=3"></script>
+<script src="/profile.js?v=3"></script>
+<script src="/dash.js?v=3"></script>
 </body></html>

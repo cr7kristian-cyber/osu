@@ -1,24 +1,74 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>osu</title>
-<link rel="stylesheet" href="/style.css">
+<title>osu | Tu página, a tu manera</title>
+<meta name="description" content="Un solo enlace con tus redes, tu música y tu estado de Discord. Elige un estilo y míralo antes de publicar.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=Sora:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400..700&family=Space+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/profile.css?v=3">
 </head><body class="home">
-<main class="box">
-  <h1>osu</h1>
-  <p class="sub">Un solo link para todo lo tuyo.</p>
-  <div class="tabs">
-    <button type="button" id="tReg" class="on">Crear cuenta</button>
-    <button type="button" id="tLog">Entrar</button>
+<header class="nav">
+  <a class="logo" href="/">osu</a>
+  <button class="btn ghost small" type="button" id="goLogin">Entrar</button>
+</header>
+
+<main>
+<section class="hero">
+  <div>
+    <h1>Tu página,<br>a tu manera.</h1>
+    <p class="lede">Un solo enlace con tus redes, tu música y tu estado de Discord. Elige un estilo, ajusta lo que quieras y míralo antes de publicar.</p>
+
+    <div class="auth" id="auth">
+      <div class="tabs" role="tablist">
+        <button type="button" id="tReg" class="on" role="tab">Crear cuenta</button>
+        <button type="button" id="tLog" role="tab">Entrar</button>
+      </div>
+      <form id="f" autocomplete="on">
+        <label for="u">Tu enlace</label>
+        <div class="prefix"><span id="host"></span><input id="u" name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" autocomplete="username" autocapitalize="none" placeholder="tunombre"></div>
+        <span class="hint" id="uh">De 3 a 20 letras, números o guion bajo.</span>
+        <label for="p">Contraseña</label>
+        <input id="p" name="password" type="password" required minlength="8" maxlength="100" autocomplete="new-password">
+        <span class="hint" id="ph">Mínimo 8 caracteres. No uses una que ya tengas en otro sitio.</span>
+        <p class="err" id="err" role="alert"></p>
+        <button class="btn" id="go" type="submit">Crear mi perfil</button>
+      </form>
+    </div>
   </div>
-  <form id="f" autocomplete="on">
-    <label for="u">Tu link</label>
-    <div class="prefix"><span id="host"></span><input id="u" name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" autocomplete="username" autocapitalize="none"></div>
-    <label for="p">Contraseña</label>
-    <input id="p" name="password" type="password" required minlength="8" maxlength="100" autocomplete="new-password">
-    <p class="err" id="err"></p>
-    <button class="btn" id="go" type="submit">Crear mi perfil</button>
-  </form>
+
+  <div class="stage" aria-label="Ejemplo de perfil">
+    <div class="phone">
+      <div class="pf pv lay-classic card-glass f-geo ls-soft av-circle fx-particles bg-midnight" id="demo" style="--accent:#8b7cff;--dim:.4;--blur:16px">
+        <canvas class="pf-canvas" aria-hidden="true"></canvas>
+        <main class="pf-card">
+          <div class="pf-head">
+            <div class="pf-avatar pf-initial" aria-hidden="true">M</div>
+            <div class="pf-id"><h2 class="pf-name">Mika</h2><p class="pf-bio">Música, anime y noches largas.</p></div>
+          </div>
+          <nav class="pf-links">
+            <a class="pf-link" href="#" tabindex="-1"><img class="pf-ico" src="https://cdn.simpleicons.org/spotify/ffffff" alt="" width="22" height="22"><span class="pf-lbl">Mi playlist</span><span class="pf-arr">&#8599;</span></a>
+            <a class="pf-link" href="#" tabindex="-1"><img class="pf-ico" src="https://cdn.simpleicons.org/instagram/ffffff" alt="" width="22" height="22"><span class="pf-lbl">Instagram</span><span class="pf-arr">&#8599;</span></a>
+            <a class="pf-link" href="#" tabindex="-1"><img class="pf-ico" src="https://cdn.simpleicons.org/discord/ffffff" alt="" width="22" height="22"><span class="pf-lbl">Mi servidor</span><span class="pf-arr">&#8599;</span></a>
+          </nav>
+        </main>
+      </div>
+    </div>
+    <div class="looks" id="looks" role="group" aria-label="Cambiar el estilo del ejemplo"></div>
+  </div>
+</section>
+
+<section class="facts">
+  <h2>Todo se cambia desde el editor y se ve al instante.</h2>
+  <div class="fact"><h3>Fondo y color</h3><p>Pon tu imagen de fondo, atenúala o desenfoca la tarjeta, y elige el color que marca tus bordes y botones.</p></div>
+  <div class="fact"><h3>Letra y formas</h3><p>Cinco tipos de letra, tres diseños de página y la forma de tu foto de perfil.</p></div>
+  <div class="fact"><h3>Música y Discord</h3><p>Muestra tu canción de Spotify o un audio propio, y tu estado de Discord en vivo.</p></div>
+  <div class="fact"><h3>Enlaces en orden</h3><p>Hasta 12 enlaces con el logo de cada red, que puedes subir o bajar con un toque.</p></div>
+</section>
 </main>
-<script src="/index.js"></script>
+<footer class="site-foot">Cada perfil tiene un botón para reportar abusos.</footer>
+
+<script src="/presets.js?v=3"></script>
+<script src="/profile.js?v=3"></script>
+<script src="/index.js?v=3"></script>
 </body></html>

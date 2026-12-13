@@ -75,7 +75,8 @@
       $('tmsg').textContent = 'Enviado. Mira tu canal y la consola del servidor.';
     }).catch(function (e) { $('tmsg').textContent = e.message; });
   });
-  var tm = el('span', '', 'tag'); tm.id = 'tmsg'; tm.style.marginLeft = '8px';
+  tb.className = 'btn ghost small';
+  var tm = el('span', ''); tm.id = 'tmsg'; tm.style.cssText = 'margin-left:10px;color:var(--muted);font-size:.88rem';
   var wrap = el('div'); wrap.style.marginBottom = '14px'; wrap.appendChild(tb); wrap.appendChild(tm);
   $('err').insertAdjacentElement('beforebegin', wrap);
   load();
