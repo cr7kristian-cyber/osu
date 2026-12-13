@@ -69,5 +69,14 @@
       });
     }).catch(function (e) { if (e.message !== 'x') $('err').textContent = 'No se pudo cargar'; });
   }
+  var tb = btn('Enviar aviso de prueba a Discord', function () {
+    $('tmsg').textContent = 'Enviando...';
+    post('/api/admin/test-webhook', {}).then(function () {
+      $('tmsg').textContent = 'Enviado. Mira tu canal y la consola del servidor.';
+    }).catch(function (e) { $('tmsg').textContent = e.message; });
+  });
+  var tm = el('span', '', 'tag'); tm.id = 'tmsg'; tm.style.marginLeft = '8px';
+  var wrap = el('div'); wrap.style.marginBottom = '14px'; wrap.appendChild(tb); wrap.appendChild(tm);
+  $('err').insertAdjacentElement('beforebegin', wrap);
   load();
 })();
