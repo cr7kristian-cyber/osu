@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>osu</title>
+<link rel="stylesheet" href="/style.css">
+</head><body class="home">
+<main class="box">
+  <h1>osu</h1>
+  <p class="sub">Un solo link para todo lo tuyo.</p>
+  <div class="tabs">
+    <button type="button" id="tReg" class="on">Crear cuenta</button>
+    <button type="button" id="tLog">Entrar</button>
+  </div>
+  <form id="f" autocomplete="on">
+    <label for="u">Tu link</label>
+    <div class="prefix"><span id="host"></span><input id="u" name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" autocomplete="username" autocapitalize="none"></div>
+    <label for="p">Contraseña</label>
+    <input id="p" name="password" type="password" required minlength="8" maxlength="100" autocomplete="new-password">
+    <p class="err" id="err"></p>
+    <button class="btn" id="go" type="submit">Crear mi perfil</button>
+  </form>
+</main>
+<script src="/index.js"></script>
+</body></html>

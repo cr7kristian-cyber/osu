@@ -1,0 +1,71 @@
+:root{--accent:#ff2d8a;--bg:#0d0b10;--panel:#17141c;--line:#2a2531;--text:#f3eff7;--muted:#9a93a6}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.5}
+a{color:var(--accent)}
+.btn,button.btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+input,textarea,select{width:100%;background:#0f0d13;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
+input[type=color]{padding:2px;height:44px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:0}
+label{display:block;font-size:.85rem;color:var(--muted);margin:14px 0 6px}
+.err{color:#ff6b7d;min-height:1.4em;margin:10px 0 0;font-size:.9rem}
+.ok{color:#5be39b}
+
+/* inicio */
+body.home{display:grid;place-items:center;padding:20px;background:radial-gradient(900px 500px at 50% -10%,#3a1030 0,transparent 60%),var(--bg)}
+.box{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px}
+.box h1{margin:0 0 4px;font-size:2rem}
+.box .sub{color:var(--muted);margin:0 0 18px}
+.tabs{display:flex;gap:6px;margin-bottom:6px}
+.tabs button{flex:1;background:#0f0d13;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.box .btn{width:100%;margin-top:16px}
+.prefix{display:flex;align-items:center;background:#0f0d13;border:1px solid var(--line);border-radius:10px;padding-left:12px;color:var(--muted)}
+.prefix input{border:0;background:transparent;padding-left:2px}
+.prefix input:focus{outline:none}
+.prefix:focus-within{outline:2px solid var(--accent)}
+
+/* dashboard */
+body.dash{padding:20px}
+.wrap{max-width:900px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.top h1{margin:0;font-size:1.5rem}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.panel h2{margin:0 0 4px;font-size:1.05rem}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.row input:first-child{flex:2}
+.row input:nth-child(2){flex:3}
+.row button{background:#0f0d13;color:#ff6b7d;border:1px solid var(--line);border-radius:10px;padding:0 12px;cursor:pointer}
+.bar{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 40%);padding:18px 0 6px;display:flex;gap:12px;align-items:center}
+.bar .btn{min-width:160px}
+
+/* perfil publico */
+body.profile{background-color:#0b0a0e;background-size:cover;background-position:center;background-attachment:fixed;display:grid;place-items:center;padding:24px;position:relative}
+.veil{position:fixed;inset:0;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.7));pointer-events:none}
+.card{position:relative;width:100%;max-width:440px;background:rgba(18,15,24,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:28px 24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.45),0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
+.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);box-shadow:0 0 24px color-mix(in srgb,var(--accent) 55%,transparent)}
+.card h1{margin:12px 0 2px;font-size:1.6rem}
+.bio{margin:0 0 14px;color:#d8d2e0;overflow-wrap:anywhere}
+.discord{display:inline-flex;align-items:center;gap:8px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:6px 14px;font-size:.88rem;margin-bottom:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#747f8d}
+.dot.online{background:#23a55a}.dot.idle{background:#f0b232}.dot.dnd{background:#f23f43}
+.links{display:flex;flex-direction:column;gap:10px}
+.lnk{display:block;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:var(--text);text-decoration:none;font-weight:600;transition:.15s}
+.lnk:hover{background:var(--accent);border-color:var(--accent);transform:translateY(-1px)}
+.player{margin-top:16px;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:8px 12px;text-align:left}
+.player button{width:36px;height:36px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;flex:none}
+.player span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
+.foot{position:fixed;bottom:10px;left:0;right:0;text-align:center;font-size:.78rem}
+.foot a{color:#ffffff88;text-decoration:none}
+/* diseno portfolio */
+body.portfolio .card{max-width:640px;text-align:left;display:grid;grid-template-columns:auto 1fr;column-gap:20px;align-items:center}
+body.portfolio .avatar{grid-row:1/3;border-radius:22px;width:120px;height:120px}
+body.portfolio .card h1{margin:0}
+body.portfolio .bio{margin:0}
+body.portfolio .discord,body.portfolio .links,body.portfolio .player{grid-column:1/-1;margin-top:16px}
+body.portfolio .links{flex-direction:row;flex-wrap:wrap}
+body.portfolio .lnk{flex:1 1 140px}
+@media(max-width:520px){body.portfolio .card{grid-template-columns:1fr;text-align:center}body.portfolio .avatar{grid-row:auto;margin:0 auto}}
