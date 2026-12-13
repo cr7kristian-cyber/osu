@@ -23,6 +23,8 @@ const DATA = path.join(__dirname, 'data');
 const DBF = path.join(DATA, 'db.json');
 
 fs.mkdirSync(DATA, { recursive: true });
+const UPDIR = path.join(DATA, 'uploads');
+fs.mkdirSync(UPDIR, { recursive: true });
 let db = { users: {}, sessions: {} };
 try { db = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) {}
 db.users = db.users || {};
@@ -126,6 +128,7 @@ function sanitizeProfile(p) {
   p = p || {};
   const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
   const pick = (v, list, def) => (list.includes(v) ? v : def);
+  const localImg = v => (/^\/u\/[a-f0-9]{24}\.(jpg|png|gif|webp)$/.test(String(v || '').trim()) ? String(v).trim() : cleanUrl(v));
   const num = (v, lo, hi, def) => { v = parseInt(v, 10); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
   const links = (Array.isArray(p.links) ? p.links : []).slice(0, 12).map(l => ({
     label: str(l && l.label, 30), url: cleanUrl(l && l.url)
@@ -134,8 +137,8 @@ function sanitizeProfile(p) {
   return {
     name: str(p.name, 40),
     bio: str(p.bio, 200),
-    avatar: cleanUrl(p.avatar),
-    background: cleanUrl(p.background),
+    avatar: localImg(p.avatar),
+    background: localImg(p.background),
     music: cleanUrl(p.music),
     musicTitle: str(p.musicTitle, 60),
     accent,
@@ -149,6 +152,8 @@ function sanitizeProfile(p) {
     dim: num(p.dim, 0, 80, 40),
     blur: num(p.blur, 0, 30, 16),
     discordId: /^\d{15,25}$/.test(String(p.discordId || '')) ? String(p.discordId) : '',
+    showNow: p.showNow !== false && p.showNow !== 'false',
+    showActivity: p.showActivity !== false && p.showActivity !== 'false',
     links
   };
 }
@@ -165,6 +170,8 @@ function dropSessions(username, keepHash) {
   for (const k in db.sessions) if (db.sessions[k].user === username && k !== keepHash) delete db.sessions[k];
 }
 function removeUser(username) {
+  const gone = db.users[username];
+  if (gone && gone.uploads) gone.uploads.forEach(f => { try { fs.unlinkSync(path.join(UPDIR, f.name)); } catch (e) {} });
   dropSessions(username, '');
   delete db.users[username];
   db.reports.forEach(r => { if (r.user === username) r.resolved = true; });
@@ -262,6 +269,69 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// ---------- subida de imagenes ----------
+const EXT_MIME = { jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' };
+function sniff(buf) {   // el tipo se decide por el CONTENIDO, no por el nombre ni el Content-Type
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'jpg';
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return 'png';
+  const h = buf.slice(0, 6).toString('latin1');
+  if (h === 'GIF87a' || h === 'GIF89a') return 'gif';
+  if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return null;
+}
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('too big')); req.destroy(); return; } chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function usedUploads(u) {
+  return new Set([u.profile.avatar, u.profile.background].map(x => String(x || '').replace(/^\/u\//, '')));
+}
+function cleanupUploads(u) {   // borra las imagenes que el perfil ya no usa (con 10 min de margen)
+  if (!u.uploads) return;
+  const used = usedUploads(u), now = Date.now();
+  u.uploads = u.uploads.filter(f => {
+    if (used.has(f.name) || now - f.time < 600000) return true;
+    try { fs.unlinkSync(path.join(UPDIR, f.name)); } catch (e) {}
+    return false;
+  });
+}
+function ownLocal(u, prof) {   // solo puedes usar imagenes subidas por ti
+  const mine = new Set((u.uploads || []).map(f => '/u/' + f.name));
+  ['avatar', 'background'].forEach(k => { if (prof[k].startsWith('/u/') && !mine.has(prof[k])) prof[k] = ''; });
+  return prof;
+}
+async function upload(req, res, url) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Metodo no permitido' });
+  const u = currentUser(req);
+  if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
+  if (limited(req, 40, 600000, 'up')) return json(res, 429, { error: 'Demasiadas subidas, espera unos minutos' });
+  const kind = url.searchParams.get('kind');
+  const max = kind === 'avatar' ? 4 * 1048576 : kind === 'background' ? 8 * 1048576 : 0;
+  if (!max) return json(res, 400, { error: 'Tipo de imagen no valido' });
+  const len = parseInt(req.headers['content-length'] || '0', 10);
+  if (!len) return json(res, 411, { error: 'Falta el archivo' });
+  if (len > max) { res.setHeader('Connection', 'close'); return json(res, 413, { error: 'La imagen pesa mas de ' + (max / 1048576) + ' MB' }); }
+  let buf;
+  try { buf = await readRaw(req, max); } catch (e) { return json(res, 413, { error: 'La imagen es demasiado grande' }); }
+  const ext = sniff(buf);
+  if (!ext) return json(res, 415, { error: 'Formato no valido. Usa JPG, PNG, GIF o WebP' });
+  cleanupUploads(u);
+  u.uploads = u.uploads || [];
+  const total = u.uploads.reduce((a, f) => a + f.size, 0);
+  if (u.uploads.length >= 10 || total + buf.length > 40 * 1048576)
+    return json(res, 413, { error: 'Llegaste al limite de imagenes guardadas. Cambia tu foto o fondo, guarda, y vuelve a intentar.' });
+  const name = crypto.randomBytes(12).toString('hex') + '.' + ext;
+  fs.writeFileSync(path.join(UPDIR, name), buf);
+  u.uploads.push({ name, size: buf.length, time: Date.now(), kind });
+  save();
+  return json(res, 200, { url: '/u/' + name });
+}
+
 // ---------- API ----------
 async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/me') {
@@ -276,6 +346,7 @@ async function api(req, res, url) {
       reports: db.reports.slice().reverse()
     });
   }
+  if (url.pathname === '/api/upload') return upload(req, res, url);
   if (req.method !== 'POST') return json(res, 405, { error: 'Metodo no permitido' });
   if (!/application\/json/.test(req.headers['content-type'] || ''))
     return json(res, 415, { error: 'Content-Type invalido' });
@@ -325,7 +396,8 @@ async function api(req, res, url) {
   if (url.pathname === '/api/profile') {
     const u = currentUser(req);
     if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
-    u.profile = sanitizeProfile(body);
+    u.profile = ownLocal(u, sanitizeProfile(body));
+    cleanupUploads(u);
     save();
     return json(res, 200, { ok: true, profile: u.profile });
   }
@@ -334,7 +406,7 @@ async function api(req, res, url) {
     const u = currentUser(req);
     if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
     if (limited(req, 600, 600000, 'prev')) return json(res, 429, { error: 'Demasiadas vistas previas, espera un momento' });
-    const prof = sanitizeProfile(body);
+    const prof = ownLocal(u, sanitizeProfile(body));
     return json(res, 200, { html: profileFragment({ username: u.username, profile: prof, views: u.views }, true) });
   }
 
@@ -440,7 +512,7 @@ function profileFragment(u, preview) {
     : `<div class="pf-avatar pf-initial" aria-hidden="true">${esc(shown.trim().charAt(0).toUpperCase() || '?')}</div>`;
 
   const discord = p.discordId
-    ? `<div class="pf-discord" data-id="${esc(p.discordId)}"><span class="dot"></span><span class="txt">Discord</span></div>` : '';
+    ? `<div class="pf-presence" data-id="${esc(p.discordId)}" data-now="${p.showNow ? 1 : 0}" data-act="${p.showActivity ? 1 : 0}"><div class="pf-discord"><span class="dot"></span><span class="txt">Discord</span></div><div class="pf-cust"></div><div class="pf-acts"></div></div>` : '';
 
   const links = p.links.map((l, i) => {
     const ic = iconFor(l.url);
@@ -486,7 +558,7 @@ function renderProfile(u) {
 <meta name="description" content="${esc(p.bio)}">
 <meta property="og:title" content="${esc(shown)}">
 <meta property="og:description" content="${esc(p.bio)}">
-${p.avatar ? `<meta property="og:image" content="${esc(p.avatar)}">` : ''}
+${p.avatar ? `<meta property="og:image" content="${esc(p.avatar.startsWith('/') ? (process.env.SITE_URL || '').replace(/\/$/, '') + p.avatar : p.avatar)}">` : ''}
 <meta name="theme-color" content="#08070b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONT_Q[p.font]}&display=swap">
@@ -540,6 +612,14 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(renderProfile(u));
       }
+    }
+    const um = p.match(/^\/u\/([a-f0-9]{24})\.(jpg|png|gif|webp)$/);
+    if (um) {
+      return fs.readFile(path.join(UPDIR, um[1] + '.' + um[2]), (err, buf) => {
+        if (err) return notFound(res);
+        res.writeHead(200, { 'Content-Type': EXT_MIME[um[2]], 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=31536000, immutable' });
+        res.end(buf);
+      });
     }
     // archivos estaticos dentro de /public (sin salir de la carpeta)
     const f = path.normalize(path.join(PUB, p));
