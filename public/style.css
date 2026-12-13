@@ -174,3 +174,15 @@ table.t button:hover{border-color:var(--ink)}
 .tag.red{color:var(--bad);border-color:#e7b3c1}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- subir imagen y opciones ---------- */
+.upl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.upst{font-size:.85rem;color:var(--muted)}
+.upst.bad{color:var(--bad)}
+.check{display:flex;gap:12px;align-items:flex-start;font-weight:600;margin:16px 0 0;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:2px;padding:0;flex:none;accent-color:var(--orchid)}
+.check small{display:block;color:var(--muted);font-weight:400;font-size:.84rem;margin-top:2px}
+.how{margin-top:18px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px}
+.how summary{cursor:pointer;padding:12px 0;font-weight:600}
+.how ol{margin:0 0 14px;padding-left:20px;color:var(--muted);font-size:.9rem}
+.how li{margin:6px 0}

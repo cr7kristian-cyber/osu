@@ -17,7 +17,7 @@
   };
   var CHIPS = ['#8b7cff', '#ff2d8a', '#2de2b6', '#ffb347', '#ff8fb8', '#4da3ff', '#ff5a5f', '#f2f2f2'];
   var KEYS = ['name', 'bio', 'avatar', 'background', 'music', 'musicTitle', 'accent', 'layout', 'cardStyle', 'font',
-    'linkStyle', 'avatarShape', 'effect', 'bgTheme', 'dim', 'blur', 'discordId'];
+    'linkStyle', 'avatarShape', 'effect', 'bgTheme', 'dim', 'blur', 'discordId', 'showNow', 'showActivity'];
 
   /* ---------- estado ---------- */
   function markDirty(v) {
@@ -74,14 +74,64 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (el) {
     el.addEventListener('input', function () {
       var k = el.dataset.k;
-      P[k] = el.type === 'range' ? parseInt(el.value, 10) : el.value;
+      P[k] = el.type === 'range' ? parseInt(el.value, 10) : el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'range') syncControls();
+      if (k === 'avatar' || k === 'background') upUi();
       change();
     });
   });
   function fillInputs() {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (el) { el.value = P[el.dataset.k] == null ? '' : P[el.dataset.k]; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (el) {
+      if (el.type === 'checkbox') el.checked = P[el.dataset.k] !== false;
+      else el.value = P[el.dataset.k] == null ? '' : P[el.dataset.k];
+    });
+    upUi();
   }
+
+  /* ---------- subir imagen desde el celular ---------- */
+  var upKind = '', MAXPX = { avatar: 600, background: 1800 };
+  function upUi() {
+    ['avatar', 'background'].forEach(function (k) {
+      var b = document.querySelector('[data-rm="' + k + '"]');
+      if (b) b.hidden = !P[k];
+    });
+  }
+  function status(k, msg, bad) {
+    var s = document.querySelector('[data-st="' + k + '"]');
+    s.textContent = msg; s.className = 'upst' + (bad ? ' bad' : '');
+  }
+  function shrink(file, max) {
+    if (file.type === 'image/gif') return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bm) {
+      var sc = Math.min(1, max / Math.max(bm.width, bm.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bm.width * sc); c.height = Math.round(bm.height * sc);
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      return new Promise(function (res) {
+        c.toBlob(function (b) {
+          if (b && b.type === 'image/webp') return res(b);
+          c.toBlob(function (b2) { res(b2 || file); }, 'image/jpeg', 0.85);
+        }, 'image/webp', 0.85);
+      });
+    }).catch(function () { return file; });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-up]'), function (b) {
+    b.onclick = function () { upKind = b.dataset.up; $('file').value = ''; $('file').click(); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) {
+    b.onclick = function () { setP(b.dataset.rm, ''); fillInputs(); status(b.dataset.rm, ''); };
+  });
+  $('file').addEventListener('change', function () {
+    var f = $('file').files[0], k = upKind;
+    if (!f || !k) return;
+    status(k, 'Subiendo...');
+    shrink(f, MAXPX[k]).then(function (blob) {
+      return fetch('/api/upload?kind=' + k, { method: 'POST', headers: { 'Content-Type': blob.type || f.type }, body: blob })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'No se pudo subir'); return j; }); });
+    }).then(function (j) {
+      setP(k, j.url); fillInputs(); status(k, 'Listo. Recuerda guardar.');
+    }).catch(function (e) { status(k, e.message || 'No se pudo subir', true); });
+  });
 
   /* ---------- enlaces ---------- */
   function renderLinks() {
@@ -150,7 +200,7 @@
       .then(function (j) {
         if (my !== seq || !j.html) return;
         var box = $('pv'), old = box.firstElementChild;
-        if (old && old._fxStop) old._fxStop();
+        if (old && window.stopProfile) window.stopProfile(old);
         box.innerHTML = j.html;
         window.initProfile(box.firstElementChild);
       }).catch(function () {});

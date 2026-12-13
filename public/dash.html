@@ -42,8 +42,9 @@
       <textarea id="bio" data-k="bio" rows="3" maxlength="200" placeholder="Una frase sobre ti"></textarea>
       <span class="hint">Hasta 200 caracteres.</span>
       <label for="avatar">Foto de perfil</label>
-      <input id="avatar" data-k="avatar" type="url" inputmode="url" placeholder="https://...">
-      <span class="hint">Pega el enlace directo de una imagen (termina en .jpg, .png, .gif o .webp). Puedes subirla a imgur.com o postimages.org y copiar el “enlace directo”. Los enlaces de Discord caducan, mejor no los uses.</span>
+      <div class="upl"><button type="button" class="btn ghost small" data-up="avatar">Subir desde mi celular</button><button type="button" class="btn ghost small" data-rm="avatar" hidden>Quitar</button><span class="upst" data-st="avatar"></span></div>
+      <input id="avatar" data-k="avatar" type="url" inputmode="url" placeholder="O pega un enlace https://...">
+      <span class="hint">Elige una foto de tu galería. Se ajusta sola para que pese poco. También puedes pegar el enlace directo de una imagen.</span>
       <label>Forma de la foto</label>
       <div class="seg" data-seg="avatarShape"></div>
     </div>
@@ -66,8 +67,10 @@
       <span class="hint">Cambian colores, letra y efectos de una vez. Tu texto, foto y enlaces no se tocan.</span>
 
       <label for="background">Imagen de fondo</label>
-      <input id="background" data-k="background" type="url" inputmode="url" placeholder="https://...">
-      <span class="hint">Mismo tipo de enlace que la foto. Si lo dejas vacío, se usa el color del estilo elegido.</span>
+      <div class="upl"><button type="button" class="btn ghost small" data-up="background">Subir desde mi celular</button><button type="button" class="btn ghost small" data-rm="background" hidden>Quitar</button><span class="upst" data-st="background"></span></div>
+      <input id="background" data-k="background" type="url" inputmode="url" placeholder="O pega un enlace https://...">
+      <span class="hint">Si lo dejas vacío, se usa el color del estilo elegido.</span>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
       <label for="dim">Oscurecer el fondo</label>
       <div class="range"><input id="dim" data-k="dim" type="range" min="0" max="80" step="5"><output id="dimV"></output></div>
       <span class="hint">Súbelo si el texto cuesta leerse sobre tu imagen.</span>
@@ -102,7 +105,7 @@
   </details>
 
   <details class="sec" id="sec-music">
-    <summary><div><h2>Música y Discord</h2><small>Una canción y tu estado en vivo.</small></div></summary>
+    <summary><div><h2>Música y actividad</h2><small>Tu canción, lo que escuchas ahora y lo que haces.</small></div></summary>
     <div class="body">
       <label for="music">Canción</label>
       <input id="music" data-k="music" type="url" inputmode="url" placeholder="https://open.spotify.com/track/...">
@@ -112,7 +115,16 @@
 
       <label for="discordId">Tu ID de Discord</label>
       <input id="discordId" data-k="discordId" inputmode="numeric" placeholder="123456789012345678">
-      <span class="hint">Para sacarlo: en Discord, Ajustes, Avanzado, activa el Modo desarrollador. Luego toca tu perfil y elige Copiar ID de usuario.<br>Para que se vea tu estado, entra una sola vez a <b>discord.gg/lanyard</b> con tu cuenta.</span>
+      <span class="hint">Para sacarlo: en Discord, Ajustes, Avanzado, activa el Modo desarrollador. Luego toca tu perfil y elige Copiar ID de usuario.</span>
+      <label class="check"><input type="checkbox" data-k="showNow"><span>Mostrar lo que escucho ahora en Spotify<small>Aparece con portada, nombre y barra de progreso.</small></span></label>
+      <label class="check"><input type="checkbox" data-k="showActivity"><span>Mostrar mi actividad<small>Juegos, series, lo que veas en Crunchyroll y tu estado personalizado.</small></span></label>
+      <details class="how"><summary>Cómo hacer que funcione</summary><ol>
+        <li>Entra una sola vez a <b>discord.gg/lanyard</b> con tu cuenta de Discord.</li>
+        <li>Spotify: en Discord, Ajustes, Conexiones, Spotify, activa “Mostrar Spotify como tu estado”.</li>
+        <li>Actividad: en Ajustes, Privacidad de actividad, activa “Compartir tu actividad”.</li>
+        <li>Crunchyroll: Discord solo muestra lo que una app le informa. Usa una app o extensión de presencia para Crunchyroll en el dispositivo donde ves.</li>
+        <li>Si no ves nada, escucha una canción o abre un juego y espera unos segundos.</li>
+      </ol></details>
     </div>
   </details>
 
