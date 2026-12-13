@@ -21,4 +21,20 @@
         document.getElementById('dtext').textContent = t + ' · ' + names[s] + (act ? ' · ' + act.name : '');
       }).catch(function () {});
   }
+  var rf = document.getElementById('rf');
+  if (rf) {
+    rf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var m = document.getElementById('rmsg');
+      m.textContent = 'Enviando...';
+      fetch('/api/report', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: rf.dataset.user, reason: document.getElementById('rr').value })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          m.textContent = x.ok ? 'Gracias, lo revisaremos.' : (x.j.error || 'Error');
+          if (x.ok) rf.reset();
+        }).catch(function () { m.textContent = 'Sin conexion'; });
+    });
+  }
 })();

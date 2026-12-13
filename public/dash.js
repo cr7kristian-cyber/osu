@@ -34,6 +34,8 @@
   fetch('/api/me').then(function (r) { return r.json(); }).then(function (j) {
     if (!j.username) { location.href = '/'; return; }
     username = j.username;
+    if (j.isAdmin) $('adminLink').hidden = false;
+    if (j.banned) $('banned').hidden = false;
     $('view').href = '/' + username;
     fill(j.profile);
   });
@@ -53,4 +55,23 @@
     fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       .then(function () { location.href = '/'; });
   };
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Error'); return j; }); });
+  }
+  $('pwf').addEventListener('submit', function (e) {
+    e.preventDefault();
+    $('pmsg').className = 'err'; $('pmsg').textContent = '';
+    post('/api/password', { current: $('pcur').value, next: $('pnew').value }).then(function () {
+      $('pmsg').className = 'err ok'; $('pmsg').textContent = 'Contraseña cambiada';
+      $('pwf').reset();
+    }).catch(function (er) { $('pmsg').textContent = er.message; });
+  });
+  $('delf').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!confirm('Seguro? Se borrara tu cuenta para siempre.')) return;
+    post('/api/delete-account', { password: $('dpw').value }).then(function () { location.href = '/'; })
+      .catch(function (er) { $('dmsg').textContent = er.message; });
+  });
 })();

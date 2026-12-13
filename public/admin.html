@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administración | osu</title>
+<link rel="stylesheet" href="/style.css">
+</head><body class="dash">
+<div class="wrap">
+  <div class="top">
+    <h1>Administración</h1>
+    <a class="btn ghost" href="/dashboard">Volver</a>
+  </div>
+  <p class="err" id="err"></p>
+  <section class="panel" style="margin-bottom:16px">
+    <h2>Reportes pendientes</h2>
+    <div class="scroll"><table class="t" id="reports"></table></div>
+    <p id="noRep" style="color:var(--muted)"></p>
+  </section>
+  <section class="panel">
+    <h2>Usuarios <span id="count" class="tag"></span></h2>
+    <div class="scroll"><table class="t" id="users"></table></div>
+  </section>
+</div>
+<script src="/admin.js"></script>
+</body></html>

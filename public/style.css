@@ -74,3 +74,17 @@ body.portfolio .lnk{flex:1 1 140px}
 .spotify{display:block;width:100%;border:0;border-radius:14px;margin-top:16px;color-scheme:dark}
 .views{margin:16px 0 0;font-size:.78rem;color:#ffffff88}
 body.portfolio .views{grid-column:1/-1}
+
+.report{margin-top:6px;font-size:.78rem;color:#ffffff88}
+.report summary{cursor:pointer;list-style:none;display:inline-block}
+.report form{margin-top:8px;text-align:left}
+.report textarea{background:rgba(0,0,0,.4);font-size:.85rem}
+.report button{margin-top:6px;background:transparent;border:1px solid #ffffff55;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+body.dash .danger{color:#ff6b7d;border-color:#ff6b7d55}
+.notice{background:#3a1a22;border:1px solid #ff6b7d66;color:#ffb3bf;border-radius:12px;padding:12px 14px;margin-bottom:16px}
+table.t{width:100%;border-collapse:collapse;font-size:.9rem}
+table.t th,table.t td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+table.t button{background:#0f0d13;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer;margin:2px 2px 2px 0}
+.tag{display:inline-block;font-size:.72rem;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.tag.red{color:#ff6b7d;border-color:#ff6b7d66}
+.scroll{overflow-x:auto}
