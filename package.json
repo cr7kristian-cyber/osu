@@ -1,9 +1,0 @@
-{
-  "name": "osu",
-  "version": "1.0.0",
-  "description": "Plataforma de perfiles tipo link-in-bio, sin dependencias",
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "license": "MIT"
-}
