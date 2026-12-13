@@ -53,6 +53,19 @@ const RESERVED = new Set(['api', 'login', 'register', 'dashboard', 'dash', 'admi
   'public', 'style', 'app', 'profile', 'index', 'about', 'terms', 'privacy', 'help', 'support',
   'settings', 'null', 'undefined', 'favicon']);
 
+db.reports = db.reports || [];
+const ADMIN_ENV = (process.env.ADMIN_USERS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+// Admin: ADMIN_USERS (si existe) o la primera cuenta creada (queda fijada en db.adminUser)
+if (!ADMIN_ENV.length && !db.adminUser) {
+  let oldest = null;
+  for (const k in db.users) if (!oldest || db.users[k].createdAt < oldest.createdAt) oldest = db.users[k];
+  if (oldest) { db.adminUser = oldest.username; save(); }
+}
+function isAdmin(u) {
+  if (!u) return false;
+  return ADMIN_ENV.length ? ADMIN_ENV.includes(u.username) : u.username === db.adminUser;
+}
+
 // ---------- utilidades ----------
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,6 +106,18 @@ function hashPw(pw, salt) {
   return crypto.scryptSync(pw, salt, 64).toString('hex');
 }
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+function verifyPw(u, pw) {
+  const h = Buffer.from(hashPw(String(pw || '').slice(0, 100), u.salt), 'hex');
+  return crypto.timingSafeEqual(h, Buffer.from(u.hash, 'hex'));
+}
+function dropSessions(username, keepHash) {
+  for (const k in db.sessions) if (db.sessions[k].user === username && k !== keepHash) delete db.sessions[k];
+}
+function removeUser(username) {
+  dropSessions(username, '');
+  delete db.users[username];
+  db.reports.forEach(r => { if (r.user === username) r.resolved = true; });
+}
 
 function parseCookies(req) {
   const out = {};
@@ -126,13 +151,14 @@ function setSession(req, res, username) {
 
 // limite de intentos por IP
 const hits = new Map();
-function limited(req, max = 15, windowMs = 10 * 60 * 1000) {
+function limited(req, max = 15, windowMs = 10 * 60 * 1000, key = 'auth') {
   const ip = (process.env.TRUST_PROXY ? (req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') ||
     req.socket.remoteAddress || 'x';
   const now = Date.now();
-  const arr = (hits.get(ip) || []).filter(t => now - t < windowMs);
+  const hk = key + '|' + ip;
+  const arr = (hits.get(hk) || []).filter(t => now - t < windowMs);
   arr.push(now);
-  hits.set(ip, arr);
+  hits.set(hk, arr);
   return arr.length > max;
 }
 setInterval(() => {
@@ -168,7 +194,15 @@ function json(res, code, obj) {
 async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/me') {
     const u = currentUser(req);
-    return json(res, 200, u ? { username: u.username, profile: u.profile } : { username: null });
+    return json(res, 200, u ? { username: u.username, profile: u.profile, isAdmin: isAdmin(u), banned: !!u.banned } : { username: null });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/admin/users') {
+    if (!isAdmin(currentUser(req))) return json(res, 403, { error: 'Sin permiso' });
+    return json(res, 200, {
+      users: Object.values(db.users).map(x => ({ username: x.username, name: x.profile.name, createdAt: x.createdAt,
+        views: x.views || 0, banned: !!x.banned, admin: isAdmin(x) })),
+      reports: db.reports.slice().reverse()
+    });
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'Metodo no permitido' });
   if (!/application\/json/.test(req.headers['content-type'] || ''))
@@ -190,6 +224,7 @@ async function api(req, res, url) {
       username, salt, hash: hashPw(pw, salt), createdAt: Date.now(),
       profile: sanitizeProfile({ name: username, bio: 'Hola, este es mi perfil.' })
     };
+    if (!ADMIN_ENV.length && !db.adminUser) db.adminUser = username;
     save();
     setSession(req, res, username);
     return json(res, 200, { ok: true });
@@ -221,6 +256,76 @@ async function api(req, res, url) {
     u.profile = sanitizeProfile(body);
     save();
     return json(res, 200, { ok: true, profile: u.profile });
+  }
+
+  if (url.pathname === '/api/password') {
+    const u = currentUser(req);
+    if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
+    if (limited(req, 10, 600000, 'pw')) return json(res, 429, { error: 'Demasiados intentos, espera unos minutos' });
+    const next = String(body.next || '');
+    if (!verifyPw(u, body.current)) return json(res, 403, { error: 'La contrasena actual es incorrecta' });
+    if (next.length < 8 || next.length > 100) return json(res, 400, { error: 'La nueva contrasena debe tener 8 a 100 caracteres' });
+    u.salt = crypto.randomBytes(16).toString('hex');
+    u.hash = hashPw(next, u.salt);
+    const sid = parseCookies(req).sid;
+    dropSessions(u.username, sid ? sha(sid) : '');
+    save();
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/delete-account') {
+    const u = currentUser(req);
+    if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
+    if (limited(req, 10, 600000, 'pw')) return json(res, 429, { error: 'Demasiados intentos, espera unos minutos' });
+    if (isAdmin(u)) return json(res, 403, { error: 'La cuenta de administrador no se puede borrar desde aqui' });
+    if (!verifyPw(u, body.password)) return json(res, 403, { error: 'Contrasena incorrecta' });
+    removeUser(u.username);
+    save();
+    res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/report') {
+    if (limited(req, 5, 600000, 'report')) return json(res, 429, { error: 'Demasiados reportes, intenta mas tarde' });
+    const target = db.users[String(body.username || '').toLowerCase()];
+    const reason = String(body.reason || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
+    if (!target) return json(res, 404, { error: 'Perfil no encontrado' });
+    if (reason.length < 3) return json(res, 400, { error: 'Escribe el motivo' });
+    const by = sha(req.socket.remoteAddress || 'x').slice(0, 10);
+    const dup = db.reports.some(r => !r.resolved && r.user === target.username && r.by === by);
+    if (!dup) {
+      db.reports.push({ id: crypto.randomBytes(6).toString('hex'), user: target.username, reason, by, time: Date.now(), resolved: false });
+      if (db.reports.length > 500) db.reports.splice(0, db.reports.length - 500);
+      save();
+    }
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname.startsWith('/api/admin/')) {
+    const me = currentUser(req);
+    if (!isAdmin(me)) return json(res, 403, { error: 'Sin permiso' });
+    const target = db.users[String(body.username || '').toLowerCase()];
+    if (url.pathname === '/api/admin/ban') {
+      if (!target) return json(res, 404, { error: 'Usuario no encontrado' });
+      if (isAdmin(target)) return json(res, 400, { error: 'No puedes suspender al administrador' });
+      target.banned = !!body.banned;
+      save();
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/admin/delete-user') {
+      if (!target) return json(res, 404, { error: 'Usuario no encontrado' });
+      if (isAdmin(target)) return json(res, 400, { error: 'No puedes borrar al administrador' });
+      removeUser(target.username);
+      save();
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/admin/resolve') {
+      const r = db.reports.find(x => x.id === String(body.id || ''));
+      if (!r) return json(res, 404, { error: 'Reporte no encontrado' });
+      r.resolved = true;
+      save();
+      return json(res, 200, { ok: true });
+    }
   }
 
   return json(res, 404, { error: 'No encontrado' });
@@ -267,6 +372,12 @@ ${p.avatar ? `<meta property="og:image" content="${esc(p.avatar)}">` : ''}
   <nav class="links">${links}</nav>
   ${spotify}${music}
   <p class="views">${Number(u.views || 0).toLocaleString('es')} visitas</p>
+  <details class="report"><summary>Reportar</summary>
+    <form id="rf" data-user="${esc(u.username)}">
+      <textarea id="rr" maxlength="300" rows="3" placeholder="Que problema tiene este perfil?" required></textarea>
+      <button type="submit">Enviar reporte</button> <span id="rmsg"></span>
+    </form>
+  </details>
 </main>
 <footer class="foot"><a href="/">${esc(SITE_NAME)}</a></footer>
 <script src="/profile.js"></script>
@@ -305,11 +416,12 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/') return serveFile(res, path.join(PUB, 'index.html'));
     if (p === '/dashboard') return serveFile(res, path.join(PUB, 'dash.html'));
+    if (p === '/admin') return serveFile(res, path.join(PUB, 'admin.html'));
 
     const m = p.match(/^\/([a-zA-Z0-9_]{3,20})\/?$/);
     if (m) {
       const u = db.users[m[1].toLowerCase()];
-      if (u) {
+      if (u && !u.banned) {
         const vk = (req.socket.remoteAddress || 'x') + '|' + u.username;
         if (!seenViews.has(vk)) { seenViews.set(vk, Date.now()); u.views = (u.views || 0) + 1; saveSoon(); }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
