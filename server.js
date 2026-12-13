@@ -4,6 +4,17 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const https = require('https');
+
+// Lee .env (KEY=VALOR por linea) sin pisar variables ya definidas por el panel.
+try {
+  fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach(line => {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/i);
+    if (!m || line.trim().startsWith('#')) return;
+    const v = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (process.env[m[1]] === undefined) process.env[m[1]] = v;
+  });
+} catch (e) { /* sin .env: todo sigue funcionando */ }
 
 const PORT = process.env.PORT || 18113;
 const SITE_NAME = process.env.SITE_NAME || 'osu';
@@ -64,6 +75,33 @@ if (!ADMIN_ENV.length && !db.adminUser) {
 function isAdmin(u) {
   if (!u) return false;
   return ADMIN_ENV.length ? ADMIN_ENV.includes(u.username) : u.username === db.adminUser;
+}
+
+// ---------- avisos a Discord (webhook opcional) ----------
+const WEBHOOK = (process.env.DISCORD_WEBHOOK_URL || '').trim();
+const WEBHOOK_OK = /^https:\/\/(?:ptb\.|canary\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK);
+if (WEBHOOK && !WEBHOOK_OK) console.warn('DISCORD_WEBHOOK_URL no tiene el formato esperado; avisos desactivados');
+
+function reportPayload(user, reason) {
+  const site = (process.env.SITE_URL || '').trim().replace(/\/$/, '');
+  const clean = String(reason).replace(/[\u0000-\u001f]/g, ' ').slice(0, 300);
+  return {
+    username: SITE_NAME,
+    content: `**Nuevo reporte** sobre \`${user}\`\n> ${clean.replace(/\n/g, ' ')}` + (site ? `\nRevisar: ${site}/admin` : ''),
+    allowed_mentions: { parse: [] }   // evita @everyone / @roles inyectados en el motivo
+  };
+}
+function notifyDiscord(payload) {
+  if (!WEBHOOK_OK) return;
+  try {
+    const body = JSON.stringify(payload);
+    const u = new URL(WEBHOOK);
+    const rq = https.request({ hostname: u.hostname, path: u.pathname, method: 'POST', timeout: 5000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, r => r.resume());
+    rq.on('timeout', () => rq.destroy());
+    rq.on('error', () => {});
+    rq.end(body);
+  } catch (e) { /* un aviso fallido nunca debe romper el reporte */ }
 }
 
 // ---------- utilidades ----------
@@ -318,6 +356,7 @@ async function api(req, res, url) {
       db.reports.push({ id: crypto.randomBytes(6).toString('hex'), user: target.username, reason, by, time: Date.now(), resolved: false });
       if (db.reports.length > 500) db.reports.splice(0, db.reports.length - 500);
       save();
+      notifyDiscord(reportPayload(target.username, reason));
     }
     return json(res, 200, { ok: true });
   }
