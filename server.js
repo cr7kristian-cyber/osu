@@ -1,0 +1,294 @@
+// LinkBio - servidor sin dependencias (solo Node 18+).
+// Cuentas, perfiles publicos en /usuario, editor en /dashboard.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 18113;
+const SITE_NAME = process.env.SITE_NAME || 'osu';
+const PUB = path.join(__dirname, 'public');
+const DATA = path.join(__dirname, 'data');
+const DBF = path.join(DATA, 'db.json');
+
+fs.mkdirSync(DATA, { recursive: true });
+let db = { users: {}, sessions: {} };
+try { db = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) {}
+db.users = db.users || {};
+db.sessions = db.sessions || {};
+
+function save() {
+  const tmp = DBF + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DBF);
+}
+
+const RESERVED = new Set(['api', 'login', 'register', 'dashboard', 'dash', 'admin', 'static',
+  'public', 'style', 'app', 'profile', 'index', 'about', 'terms', 'privacy', 'help', 'support',
+  'settings', 'null', 'undefined', 'favicon']);
+
+// ---------- utilidades ----------
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function cleanUrl(v) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  if (v.length > 500) return '';
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.href;
+  } catch (e) { return ''; }
+}
+const cssUrl = u => u.replace(/[\s'"()\\<>]/g, ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
+
+function sanitizeProfile(p) {
+  p = p || {};
+  const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const links = (Array.isArray(p.links) ? p.links : []).slice(0, 12).map(l => ({
+    label: str(l && l.label, 30), url: cleanUrl(l && l.url)
+  })).filter(l => l.label && l.url);
+  return {
+    name: str(p.name, 40),
+    bio: str(p.bio, 200),
+    avatar: cleanUrl(p.avatar),
+    background: cleanUrl(p.background),
+    music: cleanUrl(p.music),
+    musicTitle: str(p.musicTitle, 60),
+    accent: /^#[0-9a-f]{6}$/i.test(p.accent || '') ? p.accent : '#ff2d8a',
+    layout: p.layout === 'portfolio' ? 'portfolio' : 'classic',
+    discordId: /^\d{15,25}$/.test(String(p.discordId || '')) ? String(p.discordId) : '',
+    links
+  };
+}
+
+function hashPw(pw, salt) {
+  return crypto.scryptSync(pw, salt, 64).toString('hex');
+}
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach(c => {
+    const i = c.indexOf('=');
+    if (i > 0) out[c.slice(0, i).trim()] = decodeURIComponent(c.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function currentUser(req) {
+  const sid = parseCookies(req).sid;
+  if (!sid) return null;
+  const s = db.sessions[sha(sid)];
+  if (!s || s.exp < Date.now()) return null;
+  return db.users[s.user] || null;
+}
+
+function isHttps(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
+}
+
+function setSession(req, res, username) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const days = 30;
+  db.sessions[sha(token)] = { user: username, exp: Date.now() + days * 864e5 };
+  save();
+  res.setHeader('Set-Cookie',
+    `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${days * 86400}${isHttps(req) ? '; Secure' : ''}`);
+}
+
+// limite de intentos por IP
+const hits = new Map();
+function limited(req, max = 15, windowMs = 10 * 60 * 1000) {
+  const ip = (process.env.TRUST_PROXY ? (req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') ||
+    req.socket.remoteAddress || 'x';
+  const now = Date.now();
+  const arr = (hits.get(ip) || []).filter(t => now - t < windowMs);
+  arr.push(now);
+  hits.set(ip, arr);
+  return arr.length > max;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of hits) if (!v.some(t => now - t < 600000)) hits.delete(k);
+  let ch = false;
+  for (const k in db.sessions) if (db.sessions[k].exp < now) { delete db.sessions[k]; ch = true; }
+  if (ch) save();
+}, 600000).unref();
+
+function readBody(req, limit = 50000) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > limit) { reject(new Error('too big')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch (e) { reject(new Error('bad json')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
+// ---------- API ----------
+async function api(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/api/me') {
+    const u = currentUser(req);
+    return json(res, 200, u ? { username: u.username, profile: u.profile } : { username: null });
+  }
+  if (req.method !== 'POST') return json(res, 405, { error: 'Metodo no permitido' });
+  if (!/application\/json/.test(req.headers['content-type'] || ''))
+    return json(res, 415, { error: 'Content-Type invalido' });
+
+  let body;
+  try { body = await readBody(req); } catch (e) { return json(res, 400, { error: 'Peticion invalida' }); }
+
+  if (url.pathname === '/api/register') {
+    if (limited(req)) return json(res, 429, { error: 'Demasiados intentos, espera unos minutos' });
+    const username = String(body.username || '').toLowerCase();
+    const pw = String(body.password || '');
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return json(res, 400, { error: 'Usuario: 3-20 letras minusculas, numeros o _' });
+    if (RESERVED.has(username)) return json(res, 400, { error: 'Ese nombre esta reservado' });
+    if (pw.length < 8 || pw.length > 100) return json(res, 400, { error: 'La contrasena debe tener 8 a 100 caracteres' });
+    if (db.users[username]) return json(res, 409, { error: 'Ese usuario ya existe' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.users[username] = {
+      username, salt, hash: hashPw(pw, salt), createdAt: Date.now(),
+      profile: sanitizeProfile({ name: username, bio: 'Hola, este es mi perfil.' })
+    };
+    save();
+    setSession(req, res, username);
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/login') {
+    if (limited(req)) return json(res, 429, { error: 'Demasiados intentos, espera unos minutos' });
+    const u = db.users[String(body.username || '').toLowerCase()];
+    const pw = String(body.password || '');
+    // se calcula siempre el hash para no revelar si el usuario existe
+    const salt = u ? u.salt : 'x'.repeat(32);
+    const h = Buffer.from(hashPw(pw.slice(0, 100), salt), 'hex');
+    const good = u && crypto.timingSafeEqual(h, Buffer.from(u.hash, 'hex'));
+    if (!good) return json(res, 401, { error: 'Usuario o contrasena incorrectos' });
+    setSession(req, res, u.username);
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/logout') {
+    const sid = parseCookies(req).sid;
+    if (sid) { delete db.sessions[sha(sid)]; save(); }
+    res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
+    return json(res, 200, { ok: true });
+  }
+
+  if (url.pathname === '/api/profile') {
+    const u = currentUser(req);
+    if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
+    u.profile = sanitizeProfile(body);
+    save();
+    return json(res, 200, { ok: true, profile: u.profile });
+  }
+
+  return json(res, 404, { error: 'No encontrado' });
+}
+
+// ---------- pagina publica ----------
+function renderProfile(u) {
+  const p = u.profile;
+  const bg = p.background ? `background-image:url('${cssUrl(p.background)}');` : '';
+  const links = p.links.map(l =>
+    `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(l.label)}</a>`).join('');
+  const avatar = p.avatar ? `<img class="avatar" src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer">` : '';
+  const music = p.music ? `
+    <div class="player">
+      <button id="play" type="button" aria-label="Reproducir">&#9658;</button>
+      <span>${esc(p.musicTitle || 'Musica')}</span>
+      <audio id="aud" src="${esc(p.music)}" loop preload="none"></audio>
+    </div>` : '';
+  const discord = p.discordId ? `
+    <div class="discord" id="discord" data-id="${esc(p.discordId)}">
+      <span class="dot" id="ddot"></span><span id="dtext">Discord</span>
+    </div>` : '';
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(p.name || u.username)} | ${esc(SITE_NAME)}</title>
+<meta name="description" content="${esc(p.bio)}">
+<meta property="og:title" content="${esc(p.name || u.username)}">
+<meta property="og:description" content="${esc(p.bio)}">
+${p.avatar ? `<meta property="og:image" content="${esc(p.avatar)}">` : ''}
+<link rel="stylesheet" href="/style.css">
+</head><body class="profile ${p.layout}" style="--accent:${esc(p.accent)};${bg}">
+<div class="veil"></div>
+<main class="card">
+  ${avatar}
+  <h1>${esc(p.name || u.username)}</h1>
+  <p class="bio">${esc(p.bio)}</p>
+  ${discord}
+  <nav class="links">${links}</nav>
+  ${music}
+</main>
+<footer class="foot"><a href="/">${esc(SITE_NAME)}</a></footer>
+<script src="/profile.js"></script>
+</body></html>`;
+}
+
+// ---------- estaticos ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
+
+function serveFile(res, file) {
+  fs.readFile(file, (err, buf) => {
+    if (err) return notFound(res);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.end(buf);
+  });
+}
+function notFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><body class="home"><main class="box"><h1>404</h1><p>Esta pagina no existe.</p><a class="btn" href="/">Inicio</a></main>');
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy',
+    "default-src 'self'; img-src * data:; media-src *; connect-src 'self' https://api.lanyard.rest; " +
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  try {
+    const url = new URL(req.url, 'http://x');
+    const p = decodeURIComponent(url.pathname);
+    if (p.startsWith('/api/')) return await api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Metodo no permitido' });
+
+    if (p === '/') return serveFile(res, path.join(PUB, 'index.html'));
+    if (p === '/dashboard') return serveFile(res, path.join(PUB, 'dash.html'));
+
+    const m = p.match(/^\/([a-zA-Z0-9_]{3,20})\/?$/);
+    if (m) {
+      const u = db.users[m[1].toLowerCase()];
+      if (u) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(renderProfile(u));
+      }
+    }
+    // archivos estaticos dentro de /public (sin salir de la carpeta)
+    const f = path.normalize(path.join(PUB, p));
+    if (f.startsWith(PUB + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) return serveFile(res, f);
+    return notFound(res);
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) json(res, 500, { error: 'Error del servidor' });
+  }
+});
+
+server.listen(PORT, () => console.log(`${SITE_NAME} escuchando en el puerto ${PORT}`));
