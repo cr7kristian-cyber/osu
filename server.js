@@ -1,4 +1,4 @@
-// LinkBio - servidor sin dependencias (solo Node 18+).
+// osu - servidor sin dependencias (solo Node 18+).
 // Cuentas, perfiles publicos en /usuario, editor en /dashboard.
 const http = require('http');
 const fs = require('fs');
@@ -21,6 +21,32 @@ function save() {
   const tmp = DBF + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
   fs.renameSync(tmp, DBF);
+}
+let saveTimer = null;
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = null; save(); }, 30000);
+}
+const seenViews = new Map(); // ip|usuario -> ultima visita
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, t] of seenViews) if (now - t > 1800000) seenViews.delete(k);
+}, 600000).unref();
+
+// iconos por dominio (Simple Icons)
+const ICONS = {
+  'instagram.com': 'instagram', 'tiktok.com': 'tiktok', 'youtube.com': 'youtube', 'youtu.be': 'youtube',
+  'discord.gg': 'discord', 'discord.com': 'discord', 'github.com': 'github', 'x.com': 'x', 'twitter.com': 'x',
+  'twitch.tv': 'twitch', 'open.spotify.com': 'spotify', 'spotify.com': 'spotify', 'steamcommunity.com': 'steam',
+  'store.steampowered.com': 'steam', 't.me': 'telegram', 'telegram.org': 'telegram', 'facebook.com': 'facebook',
+  'reddit.com': 'reddit', 'soundcloud.com': 'soundcloud', 'snapchat.com': 'snapchat', 'roblox.com': 'roblox',
+  'kick.com': 'kick', 'pinterest.com': 'pinterest', 'wa.me': 'whatsapp', 'whatsapp.com': 'whatsapp'
+};
+function iconFor(url) {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, '').replace(/^m\./, '');
+    return ICONS[h] || '';
+  } catch (e) { return ''; }
 }
 
 const RESERVED = new Set(['api', 'login', 'register', 'dashboard', 'dash', 'admin', 'static',
@@ -204,10 +230,16 @@ async function api(req, res, url) {
 function renderProfile(u) {
   const p = u.profile;
   const bg = p.background ? `background-image:url('${cssUrl(p.background)}');` : '';
-  const links = p.links.map(l =>
-    `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(l.label)}</a>`).join('');
+  const links = p.links.map(l => {
+    const ic = iconFor(l.url);
+    const img = ic ? `<img class="ico" src="https://cdn.simpleicons.org/${ic}/ffffff" alt="" width="20" height="20" loading="lazy" referrerpolicy="no-referrer">` : '';
+    return `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${img}<span>${esc(l.label)}</span></a>`;
+  }).join('');
   const avatar = p.avatar ? `<img class="avatar" src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer">` : '';
-  const music = p.music ? `
+  const sp = p.music.match(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/);
+  const spotify = sp ? `
+    <iframe class="spotify" src="https://open.spotify.com/embed/${sp[1]}/${sp[2]}?theme=0" height="${sp[1] === 'track' || sp[1] === 'episode' ? 152 : 232}" allow="autoplay; encrypted-media; clipboard-write" loading="lazy" title="Spotify"></iframe>` : '';
+  const music = (p.music && !sp) ? `
     <div class="player">
       <button id="play" type="button" aria-label="Reproducir">&#9658;</button>
       <span>${esc(p.musicTitle || 'Musica')}</span>
@@ -233,7 +265,8 @@ ${p.avatar ? `<meta property="og:image" content="${esc(p.avatar)}">` : ''}
   <p class="bio">${esc(p.bio)}</p>
   ${discord}
   <nav class="links">${links}</nav>
-  ${music}
+  ${spotify}${music}
+  <p class="views">${Number(u.views || 0).toLocaleString('es')} visitas</p>
 </main>
 <footer class="foot"><a href="/">${esc(SITE_NAME)}</a></footer>
 <script src="/profile.js"></script>
@@ -263,7 +296,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; img-src * data:; media-src *; connect-src 'self' https://api.lanyard.rest; " +
-    "style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src https://open.spotify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try {
     const url = new URL(req.url, 'http://x');
     const p = decodeURIComponent(url.pathname);
@@ -277,6 +310,8 @@ const server = http.createServer(async (req, res) => {
     if (m) {
       const u = db.users[m[1].toLowerCase()];
       if (u) {
+        const vk = (req.socket.remoteAddress || 'x') + '|' + u.username;
+        if (!seenViews.has(vk)) { seenViews.set(vk, Date.now()); u.views = (u.views || 0) + 1; saveSoon(); }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(renderProfile(u));
       }
