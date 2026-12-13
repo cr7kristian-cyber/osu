@@ -81,6 +81,7 @@ function isAdmin(u) {
 const WEBHOOK = (process.env.DISCORD_WEBHOOK_URL || '').trim();
 const WEBHOOK_OK = /^https:\/\/(?:ptb\.|canary\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK);
 if (WEBHOOK && !WEBHOOK_OK) console.warn('DISCORD_WEBHOOK_URL no tiene el formato esperado; avisos desactivados');
+console.log('Avisos a Discord: ' + (WEBHOOK_OK ? 'ACTIVADOS' : 'desactivados (falta DISCORD_WEBHOOK_URL en .env)'));
 
 function reportPayload(user, reason) {
   const site = (process.env.SITE_URL || '').trim().replace(/\/$/, '');
@@ -97,11 +98,12 @@ function notifyDiscord(payload) {
     const body = JSON.stringify(payload);
     const u = new URL(WEBHOOK);
     const rq = https.request({ hostname: u.hostname, path: u.pathname, method: 'POST', timeout: 5000,
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, r => r.resume());
-    rq.on('timeout', () => rq.destroy());
-    rq.on('error', () => {});
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } },
+      r => { console.log('Aviso a Discord: respuesta HTTP ' + r.statusCode + (r.statusCode === 204 ? ' (enviado)' : ' (revisa el webhook)')); r.resume(); });
+    rq.on('timeout', () => rq.destroy(new Error('tiempo agotado')));
+    rq.on('error', e => console.log('Aviso a Discord: fallo (' + (e.code || e.message) + ')'));
     rq.end(body);
-  } catch (e) { /* un aviso fallido nunca debe romper el reporte */ }
+  } catch (e) { console.log('Aviso a Discord: error interno (' + e.message + ')'); }
 }
 
 // ---------- utilidades ----------
@@ -364,6 +366,11 @@ async function api(req, res, url) {
   if (url.pathname.startsWith('/api/admin/')) {
     const me = currentUser(req);
     if (!isAdmin(me)) return json(res, 403, { error: 'Sin permiso' });
+    if (url.pathname === '/api/admin/test-webhook') {
+      if (!WEBHOOK_OK) return json(res, 400, { error: 'Webhook no configurado: revisa el archivo .env y reinicia el servidor' });
+      notifyDiscord({ username: SITE_NAME, content: 'Prueba de aviso: si ves esto, los reportes llegaran a este canal.', allowed_mentions: { parse: [] } });
+      return json(res, 200, { ok: true });
+    }
     const target = db.users[String(body.username || '').toLowerCase()];
     if (url.pathname === '/api/admin/ban') {
       if (!target) return json(res, 404, { error: 'Usuario no encontrado' });
