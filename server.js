@@ -137,7 +137,8 @@ function currentUser(req) {
 }
 
 function isHttps(req) {
-  return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
+  return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted ||
+    (req.headers['cf-visitor'] || '').includes('"https"');
 }
 
 function setSession(req, res, username) {
@@ -149,11 +150,31 @@ function setSession(req, res, username) {
     `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${days * 86400}${isHttps(req) ? '; Secure' : ''}`);
 }
 
+// IP real del visitante: detras de Cloudflare se usa CF-Connecting-IP,
+// pero SOLO si la conexion viene de un rango oficial de Cloudflare (no se puede falsificar).
+const CF_RANGES = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+  '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+  '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22']
+  .map(c => { const [ip, b] = c.split('/'); const bits = +b;
+    return { net: ipToInt(ip), mask: bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0 }; });
+function ipToInt(ip) { return ip.split('.').reduce((a, o) => ((a << 8) + (+o)) >>> 0, 0); }
+function clientIp(req) {
+  let ip = req.socket.remoteAddress || 'x';
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    const n = ipToInt(ip);
+    if (CF_RANGES.some(r => ((n & r.mask) >>> 0) === (r.net & r.mask) >>> 0)) {
+      const real = String(req.headers['cf-connecting-ip'] || '').trim();
+      if (/^[0-9a-fA-F:.]{3,45}$/.test(real)) return real;
+    }
+  }
+  return ip;
+}
+
 // limite de intentos por IP
 const hits = new Map();
 function limited(req, max = 15, windowMs = 10 * 60 * 1000, key = 'auth') {
-  const ip = (process.env.TRUST_PROXY ? (req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') ||
-    req.socket.remoteAddress || 'x';
+  const ip = clientIp(req);
   const now = Date.now();
   const hk = key + '|' + ip;
   const arr = (hits.get(hk) || []).filter(t => now - t < windowMs);
@@ -291,7 +312,7 @@ async function api(req, res, url) {
     const reason = String(body.reason || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
     if (!target) return json(res, 404, { error: 'Perfil no encontrado' });
     if (reason.length < 3) return json(res, 400, { error: 'Escribe el motivo' });
-    const by = sha(req.socket.remoteAddress || 'x').slice(0, 10);
+    const by = sha(clientIp(req)).slice(0, 10);
     const dup = db.reports.some(r => !r.resolved && r.user === target.username && r.by === by);
     if (!dup) {
       db.reports.push({ id: crypto.randomBytes(6).toString('hex'), user: target.username, reason, by, time: Date.now(), resolved: false });
@@ -422,7 +443,7 @@ const server = http.createServer(async (req, res) => {
     if (m) {
       const u = db.users[m[1].toLowerCase()];
       if (u && !u.banned) {
-        const vk = (req.socket.remoteAddress || 'x') + '|' + u.username;
+        const vk = clientIp(req) + '|' + u.username;
         if (!seenViews.has(vk)) { seenViews.set(vk, Date.now()); u.views = (u.views || 0) + 1; saveSoon(); }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(renderProfile(u));
