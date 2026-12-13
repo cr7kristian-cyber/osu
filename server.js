@@ -125,9 +125,12 @@ const cssUrl = u => u.replace(/[\s'"()\\<>]/g, ch => '%' + ch.charCodeAt(0).toSt
 function sanitizeProfile(p) {
   p = p || {};
   const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const pick = (v, list, def) => (list.includes(v) ? v : def);
+  const num = (v, lo, hi, def) => { v = parseInt(v, 10); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
   const links = (Array.isArray(p.links) ? p.links : []).slice(0, 12).map(l => ({
     label: str(l && l.label, 30), url: cleanUrl(l && l.url)
   })).filter(l => l.label && l.url);
+  const accent = /^#[0-9a-f]{6}$/i.test(p.accent || '') && String(p.accent).toLowerCase() !== '#000000' ? String(p.accent).toLowerCase() : '#8b7cff';
   return {
     name: str(p.name, 40),
     bio: str(p.bio, 200),
@@ -135,8 +138,16 @@ function sanitizeProfile(p) {
     background: cleanUrl(p.background),
     music: cleanUrl(p.music),
     musicTitle: str(p.musicTitle, 60),
-    accent: /^#[0-9a-f]{6}$/i.test(p.accent || '') ? p.accent : '#ff2d8a',
-    layout: p.layout === 'portfolio' ? 'portfolio' : 'classic',
+    accent,
+    layout: pick(p.layout, ['classic', 'portfolio', 'minimal'], 'classic'),
+    cardStyle: pick(p.cardStyle, ['glass', 'solid', 'outline'], 'glass'),
+    font: pick(p.font, ['clean', 'geo', 'serif', 'grotesk', 'mono'], 'clean'),
+    linkStyle: pick(p.linkStyle, ['soft', 'solid', 'outline'], 'soft'),
+    avatarShape: pick(p.avatarShape, ['circle', 'rounded', 'square'], 'circle'),
+    effect: pick(p.effect, ['none', 'glow', 'particles'], 'glow'),
+    bgTheme: pick(p.bgTheme, ['midnight', 'rose', 'aurora', 'ember', 'mono', 'sakura'], 'midnight'),
+    dim: num(p.dim, 0, 80, 40),
+    blur: num(p.blur, 0, 30, 16),
     discordId: /^\d{15,25}$/.test(String(p.discordId || '')) ? String(p.discordId) : '',
     links
   };
@@ -319,6 +330,14 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true, profile: u.profile });
   }
 
+  if (url.pathname === '/api/preview') {
+    const u = currentUser(req);
+    if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
+    if (limited(req, 600, 600000, 'prev')) return json(res, 429, { error: 'Demasiadas vistas previas, espera un momento' });
+    const prof = sanitizeProfile(body);
+    return json(res, 200, { html: profileFragment({ username: u.username, profile: prof, views: u.views }, true) });
+  }
+
   if (url.pathname === '/api/password') {
     const u = currentUser(req);
     if (!u) return json(res, 401, { error: 'No has iniciado sesion' });
@@ -399,55 +418,82 @@ async function api(req, res, url) {
 }
 
 // ---------- pagina publica ----------
+const FONT_Q = {
+  clean: 'Instrument+Sans:wght@400;600;700', geo: 'Sora:wght@400;600;700',
+  serif: 'Fraunces:opsz,wght@9..144,400..700', grotesk: 'Space+Grotesk:wght@400;600;700',
+  mono: 'JetBrains+Mono:wght@400;700'
+};
+const EYE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+// Fragmento HTML del perfil. Lo usan la pagina publica y la vista previa del editor.
+function profileFragment(u, preview) {
+  const p = u.profile;
+  const cls = ['pf', preview ? 'pv' : '', 'lay-' + p.layout, 'card-' + p.cardStyle, 'f-' + p.font,
+    'ls-' + p.linkStyle, 'av-' + p.avatarShape, 'fx-' + p.effect, 'bg-' + p.bgTheme,
+    p.background ? 'has-bg' : ''].filter(Boolean).join(' ');
+  const style = `--accent:${esc(p.accent)};--dim:${p.dim / 100};--blur:${p.blur}px;` +
+    (p.background ? `--pf-img:url('${cssUrl(p.background)}');` : '');
+  const shown = p.name || u.username;
+
+  const avatar = p.avatar
+    ? `<img class="pf-avatar" src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer">`
+    : `<div class="pf-avatar pf-initial" aria-hidden="true">${esc(shown.trim().charAt(0).toUpperCase() || '?')}</div>`;
+
+  const discord = p.discordId
+    ? `<div class="pf-discord" data-id="${esc(p.discordId)}"><span class="dot"></span><span class="txt">Discord</span></div>` : '';
+
+  const links = p.links.map((l, i) => {
+    const ic = iconFor(l.url);
+    const img = ic ? `<img class="pf-ico" src="https://cdn.simpleicons.org/${ic}/ffffff" alt="" width="22" height="22" referrerpolicy="no-referrer">` : '<span class="pf-ico"></span>';
+    return `<a class="pf-link" style="--i:${i}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${img}<span class="pf-lbl">${esc(l.label)}</span><span class="pf-arr" aria-hidden="true">&#8599;</span></a>`;
+  }).join('');
+
+  const sp = p.music.match(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/);
+  let music = '';
+  if (sp) {
+    music = `<iframe class="pf-spotify" src="https://open.spotify.com/embed/${sp[1]}/${sp[2]}?theme=0" height="${sp[1] === 'track' || sp[1] === 'episode' ? 152 : 232}" allow="autoplay; encrypted-media; clipboard-write" loading="lazy" title="Spotify"></iframe>`;
+  } else if (p.music) {
+    music = `<div class="pf-player"><button class="pf-play" type="button" aria-label="Reproducir"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button><span class="pf-song">${esc(p.musicTitle || 'Musica')}</span><audio class="pf-audio" src="${esc(p.music)}" loop preload="none"></audio></div>`;
+  }
+
+  const report = preview ? '' : `
+    <details class="pf-report"><summary>Reportar</summary>
+      <form class="pf-rform" data-user="${esc(u.username)}">
+        <textarea maxlength="300" rows="3" placeholder="Que problema tiene este perfil?" required></textarea>
+        <button type="submit">Enviar reporte</button> <span class="pf-rmsg"></span>
+      </form>
+    </details>`;
+
+  return `<div class="${cls}" style="${style}">
+  <canvas class="pf-canvas" aria-hidden="true"></canvas>
+  <main class="pf-card">
+    <div class="pf-head">${avatar}<div class="pf-id"><h1 class="pf-name">${esc(shown)}</h1>${p.bio ? `<p class="pf-bio">${esc(p.bio)}</p>` : ''}</div></div>
+    ${discord}
+    ${links ? `<nav class="pf-links">${links}</nav>` : ''}
+    ${music}
+    <div class="pf-meta"><span class="pf-views">${EYE_SVG} ${Number(u.views || 0).toLocaleString('es')}</span>${report}</div>
+  </main>
+  ${preview ? '' : `<a class="pf-foot" href="/">${esc(SITE_NAME)}</a>`}
+</div>`;
+}
+
 function renderProfile(u) {
   const p = u.profile;
-  const bg = p.background ? `background-image:url('${cssUrl(p.background)}');` : '';
-  const links = p.links.map(l => {
-    const ic = iconFor(l.url);
-    const img = ic ? `<img class="ico" src="https://cdn.simpleicons.org/${ic}/ffffff" alt="" width="20" height="20" loading="lazy" referrerpolicy="no-referrer">` : '';
-    return `<a class="lnk" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer nofollow">${img}<span>${esc(l.label)}</span></a>`;
-  }).join('');
-  const avatar = p.avatar ? `<img class="avatar" src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer">` : '';
-  const sp = p.music.match(/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([A-Za-z0-9]+)/);
-  const spotify = sp ? `
-    <iframe class="spotify" src="https://open.spotify.com/embed/${sp[1]}/${sp[2]}?theme=0" height="${sp[1] === 'track' || sp[1] === 'episode' ? 152 : 232}" allow="autoplay; encrypted-media; clipboard-write" loading="lazy" title="Spotify"></iframe>` : '';
-  const music = (p.music && !sp) ? `
-    <div class="player">
-      <button id="play" type="button" aria-label="Reproducir">&#9658;</button>
-      <span>${esc(p.musicTitle || 'Musica')}</span>
-      <audio id="aud" src="${esc(p.music)}" loop preload="none"></audio>
-    </div>` : '';
-  const discord = p.discordId ? `
-    <div class="discord" id="discord" data-id="${esc(p.discordId)}">
-      <span class="dot" id="ddot"></span><span id="dtext">Discord</span>
-    </div>` : '';
+  const shown = p.name || u.username;
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(p.name || u.username)} | ${esc(SITE_NAME)}</title>
+<title>${esc(shown)} | ${esc(SITE_NAME)}</title>
 <meta name="description" content="${esc(p.bio)}">
-<meta property="og:title" content="${esc(p.name || u.username)}">
+<meta property="og:title" content="${esc(shown)}">
 <meta property="og:description" content="${esc(p.bio)}">
 ${p.avatar ? `<meta property="og:image" content="${esc(p.avatar)}">` : ''}
-<link rel="stylesheet" href="/style.css">
-</head><body class="profile ${p.layout}" style="--accent:${esc(p.accent)};${bg}">
-<div class="veil"></div>
-<main class="card">
-  ${avatar}
-  <h1>${esc(p.name || u.username)}</h1>
-  <p class="bio">${esc(p.bio)}</p>
-  ${discord}
-  <nav class="links">${links}</nav>
-  ${spotify}${music}
-  <p class="views">${Number(u.views || 0).toLocaleString('es')} visitas</p>
-  <details class="report"><summary>Reportar</summary>
-    <form id="rf" data-user="${esc(u.username)}">
-      <textarea id="rr" maxlength="300" rows="3" placeholder="Que problema tiene este perfil?" required></textarea>
-      <button type="submit">Enviar reporte</button> <span id="rmsg"></span>
-    </form>
-  </details>
-</main>
-<footer class="foot"><a href="/">${esc(SITE_NAME)}</a></footer>
-<script src="/profile.js"></script>
+<meta name="theme-color" content="#08070b">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${FONT_Q[p.font]}&display=swap">
+<link rel="stylesheet" href="/profile.css?v=3">
+</head><body class="pfbody">
+${profileFragment(u, false)}
+<script src="/profile.js?v=3"></script>
 </body></html>`;
 }
 
@@ -474,7 +520,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; img-src * data:; media-src *; connect-src 'self' https://api.lanyard.rest; " +
-    "style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src https://open.spotify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-src https://open.spotify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   try {
     const url = new URL(req.url, 'http://x');
     const p = decodeURIComponent(url.pathname);
