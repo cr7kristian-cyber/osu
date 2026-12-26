@@ -332,6 +332,52 @@ async function upload(req, res, url) {
   return json(res, 200, { url: '/u/' + name });
 }
 
+// ---------- presencia desde el bot de Discord ----------
+// El bot envia (POST) el estado de los usuarios vinculados; la pagina solo lo lee (GET).
+const PRESENCE = new Map();            // discordId -> { t, data }
+const PRESENCE_TTL = 90000;
+function presenceKeyOk(req) {
+  const key = process.env.PRESENCE_KEY || '';
+  if (key.length < 16) return false;
+  const got = Buffer.from(String(req.headers['x-presence-key'] || ''));
+  const want = Buffer.from(key);
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+function linkedIds() {
+  const s = new Set();
+  for (const k in db.users) { const u = db.users[k]; if (!u.banned && u.profile && u.profile.discordId) s.add(u.profile.discordId); }
+  return s;
+}
+async function presenceApi(req, res, url) {
+  const m = url.pathname.match(/^\/api\/presence\/(\d{15,25})$/);
+  if (m && req.method === 'GET') {
+    if (limited(req, 300, 60000, 'prget')) return json(res, 429, { success: false });
+    const e = PRESENCE.get(m[1]);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!e || Date.now() - e.t > PRESENCE_TTL || !linkedIds().has(m[1])) return json(res, 200, { success: false });
+    return json(res, 200, { success: true, data: e.data });
+  }
+  if (url.pathname === '/api/presence-ids' && req.method === 'GET') {
+    if (!presenceKeyOk(req)) return json(res, 401, { error: 'Clave invalida' });
+    return json(res, 200, { ids: Array.from(linkedIds()) });
+  }
+  if (url.pathname === '/api/presence-push' && req.method === 'POST') {
+    if (!presenceKeyOk(req)) return json(res, 401, { error: 'Clave invalida' });
+    let body;
+    try { body = await readBody(req, 600000); } catch (e) { return json(res, 400, { error: 'Peticion invalida' }); }
+    const ids = linkedIds(), now = Date.now();
+    let n = 0;
+    for (const id in (body.users || {})) {
+      if (!ids.has(id) || !/^\d{15,25}$/.test(id)) continue;
+      const d = body.users[id];
+      if (!d || typeof d !== 'object') continue;
+      PRESENCE.set(id, { t: now, data: d }); n++;
+    }
+    return json(res, 200, { ok: true, saved: n });
+  }
+  return null;
+}
+
 // ---------- API ----------
 async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/me') {
@@ -347,6 +393,9 @@ async function api(req, res, url) {
     });
   }
   if (url.pathname === '/api/upload') return upload(req, res, url);
+  if (url.pathname === '/api/presence-push' || url.pathname === '/api/presence-ids' || url.pathname.startsWith('/api/presence/')) {
+    const r = await presenceApi(req, res, url); if (r !== null) return r;
+  }
   if (req.method !== 'POST') return json(res, 405, { error: 'Metodo no permitido' });
   if (!/application\/json/.test(req.headers['content-type'] || ''))
     return json(res, 415, { error: 'Content-Type invalido' });
