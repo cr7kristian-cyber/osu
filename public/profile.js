@@ -48,8 +48,13 @@
     var c = cache[id] || (cache[id] = {});
     if (c.data && Date.now() - c.t < 10000) return Promise.resolve(c.data);
     if (c.p) return c.p;
-    c.p = fetch('https://api.lanyard.rest/v1/users/' + encodeURIComponent(id))
-      .then(function (r) { return r.json(); })
+    // primero el bot de osu; si no tiene datos de esa persona, Lanyard como respaldo
+    c.p = fetch('/api/presence/' + encodeURIComponent(id)).then(function (r) { return r.json(); })
+      .catch(function () { return { success: false }; })
+      .then(function (j) {
+        if (j && j.success) return j;
+        return fetch('https://api.lanyard.rest/v1/users/' + encodeURIComponent(id)).then(function (r) { return r.json(); });
+      })
       .then(function (j) { c.data = j; c.t = Date.now(); c.p = null; return j; },
             function (e) { c.p = null; throw e; });
     return c.p;
